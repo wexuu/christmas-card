@@ -39,9 +39,25 @@ function buildRing(scene) {
         g.beginPath();
         g.arc(w / 2, h / 2, 300, 0, Math.PI * 2);
         g.stroke();
-        fitText(g, '67', w / 2, h / 2 + 10, 480, 380, { fill: '#c9d5ea' });
-        fitText(g, 'GALA ŻYCZEŃ', w / 2, 900, 780, 100, { fill: '#1f6b3a' });
-        fitText(g, 'KTO ŻYCZY LEPIEJ?', w / 2, 120, 780, 70, { fill: '#1f6b3a' });
+        // A snowflake in the middle: true at any point of the story
+        g.strokeStyle = '#c9d5ea';
+        g.lineWidth = 22;
+        g.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          g.save();
+          g.translate(w / 2, h / 2);
+          g.rotate((i * Math.PI) / 3);
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(0, -210);
+          for (const s of [-1, 1]) {
+            g.moveTo(0, -120);
+            g.lineTo(s * 55, -175);
+          }
+          g.stroke();
+          g.restore();
+        }
+        for (const y of [900, 120]) fitText(g, 'GALA WIGILIJNA', w / 2, y, 780, 90, { fill: '#1f6b3a' });
       }),
     }),
   );
@@ -54,7 +70,7 @@ function buildRing(scene) {
       map: canvasTexture(1024, 112, (g, w, h) => {
         g.fillStyle = '#8f1522';
         g.fillRect(0, 0, w, h);
-        fitText(g, '67 ★ WESOŁYCH ŚWIĄT ★ 67', w / 2, h / 2 + 4, w - 60, 80, { fill: '#ffd95a' });
+        fitText(g, 'WESOŁYCH ŚWIĄT', w / 2, h / 2 + 4, w - 60, 80, { fill: '#ffd95a' });
       }),
     }),
   );
@@ -146,9 +162,9 @@ function buildScreen(scene, name) {
   scene.add(group);
 
   let shown = null;
-  return (headline) => {
-    if (headline === shown) return;
-    shown = headline;
+  return (headline, status) => {
+    if (headline + status === shown) return;
+    shown = headline + status;
     tex.redraw((g, w, h) => {
       g.fillStyle = '#0a1230';
       g.fillRect(0, 0, w, h);
@@ -156,10 +172,10 @@ function buildScreen(scene, name) {
       for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3);
       g.fillStyle = '#d7263d';
       g.fillRect(0, 0, w, 84);
-      fitText(g, 'GALA ŻYCZEŃ', w / 2, 46, w - 80, 54);
+      fitText(g, 'GALA WIGILIJNA', w / 2, 46, w - 80, 54);
       fitText(g, headline, w / 2, 200, w - 80, 170, { fill: '#ffd95a' });
-      fitText(g, 'WYNIK  67 : 67', w / 2, 334, w - 120, 84, { fill: '#7dffb0' });
-      fitText(g, name ? `DLA: ${name}` : 'DLA CIEBIE', w / 2, 446, w - 80, 76, { fill: '#ffffff' });
+      fitText(g, status, w / 2, 334, w - 120, 84, { fill: '#7dffb0' });
+      fitText(g, name ? `KARTKA DLA: ${name}` : 'KARTKA DLA CIEBIE', w / 2, 446, w - 250, 76, { fill: '#ffffff' });
     });
   };
 }
@@ -213,7 +229,8 @@ function buildSky(scene) {
   for (let i = 0; i < 160; i++) stars.push(rand() * 160 - 80, 8 + rand() * 60, -75 - rand() * 10);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3));
-  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: '#cfdcff', size: 2, sizeAttenuation: false, fog: false })));
+  const night = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#cfdcff', size: 2.5, sizeAttenuation: false, fog: false }));
+  scene.add(night);
   const moon = new THREE.Mesh(new THREE.CircleGeometry(4, 20), new THREE.MeshBasicMaterial({ color: '#fff3c4', fog: false }));
   moon.position.set(-15, 30, -72);
   scene.add(moon);
@@ -221,10 +238,11 @@ function buildSky(scene) {
   const trees = new Bag();
   for (const [x, z, s] of [[-7.2, -11, 3], [7.2, -11, 3], [-12, -14, 4], [12, -14, 4]]) treeBag(trees, [x, FLOOR, z], s);
   scene.add(trees.mesh());
+  return night;
 }
 
 export function buildArena(scene, name) {
-  buildSky(scene);
+  const night = buildSky(scene);
   const frontRopes = buildRing(scene);
   const blink = buildLights(scene);
   const crowd = buildCrowd(scene);
@@ -232,6 +250,7 @@ export function buildArena(scene, name) {
   const snow = buildSnow(scene);
   return {
     setScreen,
+    night, // the other stars, hidden until the first one has been seen
     snow,
     update(time, hype, showFront) {
       frontRopes.visible = showFront;

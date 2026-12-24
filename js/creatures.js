@@ -102,16 +102,15 @@ export function buildTung() {
   root.add(root.sign);
 
   let shown = null;
-  root.setSign = (lines) => {
-    if (shown === lines) return;
-    shown = lines;
+  root.setSign = (top, main) => {
+    if (shown === top + main) return;
+    shown = top + main;
     root.signTexture.redraw((g, w, h) => {
       g.fillStyle = '#fff7d6';
       g.fillRect(0, 0, w, h);
       g.strokeStyle = '#d7263d';
       g.lineWidth = 26;
       g.strokeRect(22, 22, w - 44, h - 44);
-      const [top, main] = lines;
       fitText(g, top, w / 2, h * 0.28, w - 120, 130, { fill: '#1f6b3a' });
       fitText(g, main, w / 2, h * 0.65, w - 120, 210, { fill: '#d7263d' });
     });

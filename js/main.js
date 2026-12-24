@@ -45,7 +45,7 @@ function setupShare() {
     const who = cleanName(input.value);
     try {
       await navigator.share({
-        title: 'Gala świątecznych życzeń',
+        title: 'Walka wieczoru w Wigilię',
         text: who ? `${who}, masz kartkę świąteczną! 🎄` : 'Masz kartkę świąteczną! 🎄',
         url: link(),
       });
@@ -92,7 +92,8 @@ function drawOverlays({ caption, banner }) {
   onChange('caption', caption, () => {
     const el = $('#caption');
     el.textContent = caption?.[2] ?? '';
-    el.className = caption?.[3] ?? '';
+    // Whole sentences get smaller letters than short headlines
+    el.className = `${caption?.[3] ?? ''} ${caption?.[2].length > 28 ? 'sentence' : ''}`;
     if (caption) restartAnimation(el, 'pop');
   });
   onChange('banner', banner, () => {
@@ -163,7 +164,7 @@ async function setupShow() {
   /** Slow orbit behind the welcome screen. */
   const idle = (time) => {
     stage.reset();
-    stage.arena.setScreen('KTO ŻYCZY LEPIEJ?');
+    stage.arena.setScreen('WALKA WIECZORU', '67 RUND');
     stage.guard(stage.K, time * 0.5);
     stage.guard(stage.T, time * 0.5, 2);
     const angle = Math.sin(time * 0.12) * 0.5;

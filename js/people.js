@@ -1,7 +1,7 @@
 // The three blocky people with photo faces. Forward is +z, feet are at y = 0.
 import * as THREE from '../vendor/three.module.js';
 import { Bag, textSprite } from './util.js';
-import { digitMesh } from './models.js';
+import { buildHat } from './models.js';
 import { faceTexture } from './faces.js';
 import { HEADS } from './heads.js';
 
@@ -98,12 +98,6 @@ export class Person {
     this.side = id === 'kaczynski' ? 1 : -1;
     this.main = this.side === 1 ? this.armL : this.armR;
     this.off = this.side === 1 ? this.armR : this.armL;
-    this.digits = p.referee ? [] : [['6', 6, '#ffcf33'], ['7', 7, '#ff4d6d']].map(([, digit, color]) => {
-      const mesh = digitMesh(digit, color);
-      mesh.scale.setScalar(0.17);
-      this.body.add(mesh);
-      return mesh;
-    });
     this.reset();
   }
 
@@ -145,21 +139,7 @@ export class Person {
     face.position.z = d / 2 + 0.012;
     this.head.add(face);
 
-    // Festive headgear, worn only at the table
-    const hat = new Bag();
-    if (p.referee) {
-      for (const s of [-1, 1]) {
-        hat.box(0.1, 0.6, 0.1, '#8a5a30', [s * 0.24, 0.24, 0], [0, 0, -s * 0.35]);
-        hat.box(0.08, 0.32, 0.08, '#8a5a30', [s * 0.47, 0.32, 0], [0, 0, -s]);
-      }
-    } else {
-      hat.tube(0.36, 0.38, 0.15, '#ffffff', [0, 0.04, 0], undefined, 10).cone(0.32, 0.56, '#d81f2f', [0.03, 0.36, 0], [0, 0, -0.12]);
-      hat.ball(0.12, '#ffffff', [0.08, 0.66, 0]);
-    }
-    this.hat = hat.mesh();
-    this.hat.position.set(p.referee ? 0 : 0.1, h - 0.06, -0.1);
-    this.hat.rotation.set(-0.15, 0, p.referee ? 0 : -0.2);
-    this.head.add(this.hat);
+    this.hat = buildHat(this.head, [0.08, h - 0.06, -0.1], [-0.15, 0, -0.2]);
   }
 
   #arm(p, x, y) {
@@ -171,8 +151,10 @@ export class Person {
       bag.box(thick - 0.04, 0.3, thick - 0.02, p.skin, [0, -0.86, 0]);
     } else {
       bag.box(0.36, 0.12, 0.38, '#ffffff', [0, -0.74, 0]);
-      bag.ball(0.32, p.corner, [0, -0.98, 0.02], [1, 1.05, 1.1]);
-      bag.ball(0.13, p.corner, [x > 0 ? -0.26 : 0.26, -0.9, 0.12]);
+      arm.glove = new Bag().ball(0.32, p.corner, [0, -0.98, 0.02], [1, 1.05, 1.1])
+        .ball(0.13, p.corner, [x > 0 ? -0.26 : 0.26, -0.9, 0.12]).mesh();
+      arm.hand = new Bag().box(0.25, 0.3, 0.27, p.skin, [0, -0.93, 0]).box(0.1, 0.2, 0.1, p.skin, [x > 0 ? -0.15 : 0.15, -0.88, 0.09]).mesh();
+      arm.add(arm.glove, arm.hand);
     }
     arm.add(bag.mesh());
     return arm;
@@ -198,10 +180,15 @@ export class Person {
     this.body.position.y = this.hip;
     this.head.rotation.set(0, 0, 0);
     for (const limb of [this.armL, this.armR, this.legL, this.legR]) limb.rotation.set(0, 0, 0);
-    for (const digit of this.digits) digit.visible = false;
+    this.gloves(true);
     this.label.visible = true;
     this.label.position.set(0, this.height + 0.32, 0);
     this.hat.visible = false;
+  }
+
+  /** Boxing gloves on, or bare hands. The referee never wears any. */
+  gloves(on) {
+    for (const { glove, hand } of [this.armL, this.armR]) if (glove) [glove.visible, hand.visible] = [on, !on];
   }
 
   at(x, z, turn = 0, y = 0) {

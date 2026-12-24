@@ -6,7 +6,7 @@ import { buildArena } from './arena.js';
 import { Person } from './people.js';
 import { buildBombardiro, buildTralalero, buildTung } from './creatures.js';
 import {
-  buildBelt, buildJets, buildScoreCard, buildTable, heartGeometry, presentMaterial, sixtySevenGeometry, starGeometry,
+  buildGong, buildHat, buildHatBox, buildJets, buildTable, gloveGeometry, presentMaterial, sixtySevenGeometry, starTexture,
 } from './models.js';
 
 /** InstancedMesh refilled every frame: clear(), then push() what should be visible. */
@@ -59,23 +59,34 @@ export class Stage {
     this.tralalero = buildTralalero();
     this.croc = buildBombardiro();
     this.jets = buildJets(5);
-    this.belt = buildBelt(name);
+    this.gong = buildGong();
+    this.hatBox = buildHatBox();
     this.table = buildTable(name);
-    this.cards = [buildScoreCard(), buildScoreCard()];
-    this.extras = [this.tung, this.tralalero, this.croc, ...this.jets, this.belt, this.table, ...this.cards];
+    const lamp = new THREE.SpriteMaterial({ map: starTexture(), transparent: true, depthWrite: false, fog: false });
+    this.star = new THREE.Sprite(lamp);
+    this.lamps = [[0, 0.3, 5.0], [-3.35, 0.12, 1.75], [3.35, 0.12, 1.75]].map((at) => {
+      const sprite = new THREE.Sprite(lamp);
+      sprite.position.set(...at);
+      this.croc.add(sprite);
+      return sprite;
+    });
+    // Everybody gets a hat out of the same box
+    this.hats = [
+      this.K.hat, this.N.hat, this.T.hat,
+      buildHat(this.tung, [0.05, 3.5, 0], [-0.1, 0, -0.15], 1.1),
+      buildHat(this.tralalero, [0, 2.3, 0.75], [0.1, 0, -0.15], 1.0),
+      buildHat(this.croc, [0, 0.75, 1.75], [-0.1, 0, -0.1], 1.7),
+    ];
+    this.extras = [this.tung, this.tralalero, this.croc, ...this.jets, this.gong, this.hatBox, this.table, this.star];
     scene.add(...this.extras);
 
     this.presents = new Pool(scene, new THREE.BoxGeometry(1, 1, 1), presentMaterial(name), 26)
       .tint(['#ff8d8d', '#8fe0a5', '#9cc8ff', '#ffd58a']);
-    const glossy = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a2a2a' });
-    this.hearts = new Pool(scene, heartGeometry(), glossy, 40).tint(['#ff3b5c', '#ff7d9c', '#e0263b', '#ffb3c4']);
-    this.stars = new Pool(scene, starGeometry(), glossy, 40).tint(['#ffd95a', '#fff3c4', '#ffc02e']);
-    this.confetti = new Pool(scene, new THREE.BoxGeometry(1, 0.6, 0.08), new THREE.MeshLambertMaterial(), 90)
-      .tint(['#ff3b5c', '#ffd23f', '#38d66b', '#4fa8ff', '#ff7de0']);
+    this.gloves = new Pool(scene, gloveGeometry(), paint, 4).tint(['#d7263d', '#d7263d', '#1f6fd6', '#1f6fd6']);
     this.sixSevens = new Pool(scene, sixtySevenGeometry(), paint, 34);
     this.smoke = new Pool(scene, new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.8 }), 130)
       .tint(['#e0263b', '#ffffff', '#2c56c4', '#ffffff', '#e0263b']);
-    this.pools = [this.presents, this.hearts, this.stars, this.confetti, this.sixSevens, this.smoke];
+    this.pools = [this.presents, this.gloves, this.sixSevens, this.smoke];
 
     this.resize();
   }
@@ -99,7 +110,12 @@ export class Stage {
     this.T.at(1.35, 0, -0.8);
     this.N.at(0, -1.9, 0);
     for (const o of this.extras) o.visible = false;
-    this.tung.sign.visible = true;
+    this.tung.sign.visible = false;
+    this.gong.disc.rotation.set(0, 0, 0);
+    this.hatBox.lid.rotation.set(0, 0, 0);
+    for (const hat of this.hats) hat.visible = false;
+    this.lights(0);
+    this.arena.night.visible = false;
     for (const p of this.pools) p.clear();
     this.frontRopes = true;
     this.punch = 0;
@@ -118,52 +134,54 @@ export class Stage {
     person.legR.rotation.x = 0.22;
   }
 
-  /** The "six-seven" gesture: palms up, weighing two invisible things. */
-  sixSeven(person, t, offset = 0) {
-    const wave = Math.sin(t * 8 + offset);
-    const place = (arm, side, w) => {
-      arm.rotation.set(-1.25 - w * 0.35, 0, side * 0.32);
-      return [side * 0.92, 1.45 + w * 0.42, 0.95];
-    };
-    const [six, seven] = person.digits;
-    six.visible = seven.visible = true;
-    six.position.set(...place(person.armR, -1, wave));
-    seven.position.set(...place(person.armL, 1, -wave));
-    person.head.rotation.z = wave * 0.12;
+  /** The crew in their places at the back of the ring, once they have been introduced. */
+  crew(t) {
+    this.tung.visible = true;
+    this.tung.position.set(-2.75, Math.abs(Math.sin(t * 3)) * 0.05, -2.3);
+    this.tung.rotation.set(0, 0.25, 0);
+    this.gong.visible = true;
+    this.gong.position.set(1.55, 0, -2.9);
+    this.gong.rotation.y = 0;
+    this.tralalero.visible = true;
+    this.tralalero.position.set(2.95, Math.abs(Math.sin(t * 3 + 1)) * 0.05, -2.1);
+    this.tralalero.rotation.set(0, -0.75, 0);
   }
 
-  /** Raises a score card next to the referee; `p` goes from 0 (hidden) to 1 (up). */
-  score(p, side = -1) {
-    if (p <= 0) return;
-    const { N } = this;
-    const card = this.cards[side < 0 ? 0 : 1];
-    const arm = side < 0 ? N.armR : N.armL;
-    arm.rotation.set(0, 0, side * 2.62 * p);
-    card.visible = true;
-    card.position.set(N.root.position.x + side * 1.25, N.root.position.y + lerp(1.4, 3.85, p), N.root.position.z + 0.1);
-    card.rotation.set(0, 0, side * -0.1);
-    card.scale.setScalar(Math.max(0.01, p));
+  /** Swing of the gong after it was hit `age` seconds ago. */
+  ring(age) {
+    if (age > 0) this.gong.disc.rotation.x = Math.sin(age * 11) * 0.45 * Math.exp(-age * 1.4);
   }
 
-  /**
-   * A stream of small things rising from a point, starting at time `from`.
-   * `fall` pulls them down again, which turns a drift of hearts into confetti.
-   */
-  shower(pool, t, from, [x, y, z], { count = 24, size = 0.15, spread = 1.3, rise = 1.5, fall = 0, gap = 0.08, life = 2.6 } = {}) {
-    for (let i = 0; i < count; i++) {
-      const age = t - from - i * gap;
-      if (age <= 0 || age > life) continue;
-      const a = i * 2.4;
-      const out = spread * (0.35 + ((i * 0.618) % 1) * 0.65) * (1 - Math.exp(-age * 1.6));
-      const fade = Math.min(1, age * 5, (life - age) * 3);
-      pool.push(
-        x + Math.cos(a) * out,
-        y + age * rise * (0.8 + ((i * 0.37) % 1) * 0.5) - fall * age * age,
-        z + Math.sin(a) * out * 0.45,
-        fall ? age * 6 + i : 0, Math.sin(age * 3 + i) * 0.7, fall ? age * 4 + i : Math.sin(age * 2 + i) * 0.25,
-        size * fade * (0.8 + (i % 3) * 0.2),
-      );
+  /** Lamps on the plane, from 0 (off) to 1 (on). */
+  lights(k) {
+    this.lamps.forEach((sprite, i) => {
+      sprite.visible = k > 0;
+      sprite.scale.setScalar(Math.max(0.01, k * (i ? 1.8 : 2.6)));
+    });
+  }
+
+  /** Presents hanging under the plane. Call after placing it. */
+  cargo() {
+    const v = new THREE.Vector3();
+    this.croc.updateMatrixWorld(true);
+    [[-0.5, -1.35, -0.9], [0.5, -1.3, -0.7], [0, -1.35, 0.2], [-0.45, -1.3, 1.1], [0.5, -1.35, 1.0], [0.05, -2.1, -0.3], [0, -2.05, 0.75]].forEach((at, i) => {
+      this.croc.localToWorld(v.set(...at));
+      this.presents.push(v.x, v.y, v.z, 0, this.croc.rotation.y + (i % 3) * 0.2, 0, (0.8 + (i % 2) * 0.12) * this.croc.scale.x);
+    });
+  }
+
+  /** Hat number i on its way from the box (p = 0) to its head (p = 1). */
+  wearHat(i, p) {
+    const hat = this.hats[i];
+    hat.visible = p > 0;
+    if (p >= 1 || p <= 0) {
+      hat.position.copy(hat.home);
+      return;
     }
+    hat.parent.updateWorldMatrix(true, false);
+    const from = hat.parent.worldToLocal(this.hatBox.position.clone().setY(0.6));
+    hat.position.lerpVectors(from, hat.home, smooth(p));
+    hat.position.y += Math.sin(p * Math.PI) * 1.3;
   }
 
   /** Falling 3D "67"s. */

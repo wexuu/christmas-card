@@ -115,10 +115,9 @@ export class Sound {
   }
 
   #effects = {
-    bell: (t) => {
-      for (const hit of [0, 0.28, 0.56]) {
-        for (const [f, v] of [[880, 0.3], [1320, 0.16], [2217, 0.1]]) this.#tone('sine', f, f, t + hit, 0.9, v);
-      }
+    gong: (t) => {
+      for (const [f, v, length] of [[110, 0.5, 2.6], [167, 0.3, 2.2], [262, 0.22, 1.8], [415, 0.14, 1.2]]) this.#tone('sine', f, f * 0.985, t, length, v);
+      this.#hiss('bandpass', 1400, 500, t, 0.5, 0.25);
     },
     whoosh: (t) => this.#hiss('bandpass', 300, 2600, t, 0.5, 0.5, 0.25),
     chime: (t) => {

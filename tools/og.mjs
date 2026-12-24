@@ -11,7 +11,6 @@ await page.waitForSelector('body[data-beat]');
 await page.evaluate(() => {
   if (!['K', 'T', 'N'].every((who) => window.card.stage[who].faceMap.hasPhoto)) throw new Error('photos not loaded');
   document.querySelector('#mute').style.display = 'none';
-  for (const part of window.card.stage.belt.children) part.visible = false; // the greeting goes there
   const caption = document.querySelector('#caption');
   caption.textContent = 'Wesołych Świąt!';
   caption.style.cssText = 'top:3%;left:0;right:0;font-size:104px';

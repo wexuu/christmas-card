@@ -34,7 +34,7 @@ export class Timeline {
     const { beat } = this;
     const t = this.time - beat.start;
     stage.reset();
-    stage.arena.setScreen(beat.screen);
+    stage.arena.setScreen(...beat.screen);
     beat.update(stage, t);
     stage.shot(beat.camera, t);
     const current = (list) => list?.findLast(([from, to]) => t >= from && t < to);

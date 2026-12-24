@@ -20,27 +20,75 @@ export function treeBag(bag = new Bag(), [x, y, z] = [0, 0, 0], s = 1) {
   return bag;
 }
 
-/** Flat extruded shape, centred, for the things that fly out of a wish. */
-function token(shape, depth) {
-  return new Bag().add(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -depth / 2), '#ffffff').geometry();
+/** Santa hat, standing on its brim. `home` remembers where it sits on a head. */
+export function buildHat(parent, home, tilt, size = 1) {
+  const hat = new Bag()
+    .tube(0.36, 0.38, 0.15, '#ffffff', [0, 0.04, 0], undefined, 10)
+    .cone(0.32, 0.56, '#d81f2f', [0.03, 0.36, 0], [0, 0, -0.12])
+    .ball(0.12, '#ffffff', [0.08, 0.66, 0])
+    .mesh();
+  hat.home = new THREE.Vector3(...home);
+  hat.position.copy(hat.home);
+  hat.rotation.set(...tilt);
+  hat.scale.setScalar(size);
+  parent.add(hat);
+  return hat;
 }
 
-export function heartGeometry() {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, -0.9);
-  shape.bezierCurveTo(-1.5, 0.1, -1.0, 1.1, -0.45, 0.95);
-  shape.bezierCurveTo(-0.2, 0.9, 0, 0.7, 0, 0.45);
-  shape.bezierCurveTo(0, 0.7, 0.2, 0.9, 0.45, 0.95);
-  shape.bezierCurveTo(1.0, 1.1, 1.5, 0.1, 0, -0.9);
-  return token(shape, 0.4);
+/** One boxing glove, for when they come off. White, because the pool tints it. */
+export function gloveGeometry() {
+  return new Bag().ball(0.32, '#ffffff', [0, 0, 0], [1, 1.05, 1.1]).ball(0.13, '#ffffff', [0.26, 0.08, 0.12]).geometry();
 }
 
-export function starGeometry() {
-  return token(new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
-    const a = Math.PI / 2 + (i * Math.PI) / 5;
-    const r = i % 2 ? 0.42 : 1;
-    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
-  })), 0.35);
+/** Tralalero's gong. The disc hangs from `disc`, so it can swing. */
+export function buildGong() {
+  const root = new THREE.Group();
+  const frame = new Bag().box(1.9, 0.12, 0.7, '#7a4a24', [0, 0.06, 0]).box(1.9, 0.14, 0.14, '#8a5a30', [0, 2.75, 0]);
+  for (const s of [-1, 1]) frame.box(0.14, 2.7, 0.14, '#8a5a30', [s * 0.88, 1.4, 0]);
+  root.add(frame.mesh());
+  root.disc = new THREE.Group();
+  root.disc.position.y = 2.7;
+  const metal = new Bag();
+  const flat = [Math.PI / 2, 0, 0];
+  metal.tube(0.72, 0.72, 0.1, '#d99a1c', [0, -1.05, 0], flat, 20).tube(0.6, 0.6, 0.13, '#ffcf33', [0, -1.05, 0], flat, 20).tube(0.2, 0.2, 0.2, '#ffe487', [0, -1.05, 0], flat, 12);
+  for (const s of [-1, 1]) metal.box(0.03, 0.5, 0.03, '#f3f3f6', [s * 0.4, -0.22, 0]);
+  root.disc.add(metal.mesh());
+  root.add(root.disc);
+  return root;
+}
+
+/** The box without a name tag that holds the hats. The lid opens at the back. */
+export function buildHatBox() {
+  const root = new THREE.Group();
+  root.add(new Bag().box(1.1, 0.8, 1.1, '#d81f2f', [0, 0.4, 0]).box(0.2, 0.81, 1.12, '#ffffff', [0, 0.4, 0]).mesh());
+  root.lid = new THREE.Group();
+  root.lid.position.set(0, 0.8, -0.58);
+  root.lid.add(new Bag().box(1.2, 0.18, 1.2, '#b3162b', [0, 0.09, 0.58]).box(0.22, 0.19, 1.22, '#ffffff', [0, 0.09, 0.58])
+    .ball(0.13, '#ffffff', [-0.12, 0.26, 0.58], [1.5, 0.8, 1]).ball(0.13, '#ffffff', [0.12, 0.26, 0.58], [1.5, 0.8, 1]).mesh());
+  root.add(root.lid);
+  return root;
+}
+
+/** Bright point of light with rays: the first star, and later the plane's lamps. */
+export function starTexture() {
+  return canvasTexture(256, 256, (g, w, h) => {
+    const c = w / 2;
+    const glow = g.createRadialGradient(c, c, 0, c, c, c);
+    glow.addColorStop(0, 'rgba(255,255,255,1)');
+    glow.addColorStop(0.1, 'rgba(255,250,215,1)');
+    glow.addColorStop(0.24, 'rgba(255,225,130,.4)');
+    glow.addColorStop(1, 'rgba(255,215,110,0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fffbe6';
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      const r = i % 2 ? 9 : i % 4 ? 48 : c - 4;
+      g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+    }
+    g.fill();
+  });
 }
 
 /** Chunky block digits: strokes are [x, y, w, h] on a 3 x 5 grid. */
@@ -49,12 +97,6 @@ function digit(bag, strokes, color, ox) {
 }
 const SIX = [[0, 2, 3, 1], [-1, 0, 1, 5], [0, 0, 3, 1], [0, -2, 3, 1], [1, -1, 1, 3]];
 const SEVEN = [[0, 2, 3, 1], [1, 0, 1, 5]];
-
-export function digitMesh(which, color) {
-  const bag = new Bag();
-  digit(bag, which === 6 ? SIX : SEVEN, color, 0);
-  return bag.mesh();
-}
 
 export function sixtySevenGeometry() {
   const bag = new Bag();
@@ -121,45 +163,6 @@ export function buildJets(count) {
 
 // ---------------------------------------------------------------- set pieces
 
-/** The referee's score card. Every wish gets the same mark. */
-export function buildScoreCard() {
-  const root = new THREE.Group();
-  root.add(new Bag().box(0.08, 1.0, 0.08, '#8a5a30', [0, -0.85, 0]).box(1.3, 0.92, 0.07, '#d7263d').mesh());
-  const map = canvasTexture(256, 180, (g, w, h) => {
-    g.fillStyle = '#fffbe8';
-    g.fillRect(0, 0, w, h);
-    fitText(g, '67', w / 2, h / 2 + 8, w - 30, 165, { fill: '#1f6b3a' });
-  });
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.8), new THREE.MeshBasicMaterial({ map }));
-  face.position.z = 0.045;
-  root.add(face);
-  return root;
-}
-
-/** The prize of the gala. It goes to the recipient. */
-export function buildBelt(name) {
-  const root = new THREE.Group();
-  root.add(new Bag()
-    .box(4.4, 0.8, 0.12, '#7a1420', [0, 0, -0.06])
-    .add(new THREE.CylinderGeometry(1.15, 1.15, 0.16, 8), '#d99a1c', [0, 0, 0], [Math.PI / 2, Math.PI / 8, 0], [1.35, 1, 1])
-    .tube(0.42, 0.42, 0.16, '#ffcf33', [-1.85, 0, 0], [Math.PI / 2, 0, 0])
-    .tube(0.42, 0.42, 0.16, '#ffcf33', [1.85, 0, 0], [Math.PI / 2, 0, 0])
-    .mesh());
-  const map = canvasTexture(512, 320, (g, w, h) => {
-    g.fillStyle = '#ffd95a';
-    g.beginPath();
-    g.roundRect(4, 4, w - 8, h - 8, 60);
-    g.fill();
-    fitText(g, '★ 67 ★', w / 2, 60, w - 80, 62, { fill: '#a3131f' });
-    fitText(g, name || 'DLA CIEBIE', w / 2, 158, w - 60, 110, { fill: '#3a1c00' });
-    fitText(g, 'NAJLEPSZE ŻYCZENIA', w / 2, 254, w - 70, 72, { fill: '#a3131f' });
-  });
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map, transparent: true }));
-  plate.position.z = 0.1;
-  root.add(plate);
-  return root;
-}
-
 /** Gift box texture: paper, ribbon and a tag with the recipient's name. */
 export function presentMaterial(name) {
   const map = canvasTexture(256, 256, (g, w, h) => {
@@ -216,8 +219,8 @@ export function buildTable(name) {
     g.strokeStyle = '#1f8a43';
     g.lineWidth = 14;
     g.strokeRect(10, 10, w - 20, h - 20);
-    fitText(g, name ? 'TU SIEDZI' : 'MIEJSCE DLA', w / 2, 52, w - 80, 36, { fill: '#1f8a43' });
-    fitText(g, name || 'GOŚCIA', w / 2, 120, w - 60, 86, { fill: '#a3131f' });
+    fitText(g, name ? 'MIEJSCE DLA:' : 'MIEJSCE DLA', w / 2, 52, w - 80, 36, { fill: '#1f8a43' });
+    fitText(g, name || 'CIEBIE', w / 2, 120, w - 60, 86, { fill: '#a3131f' });
   });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.56), new THREE.MeshBasicMaterial({ map }));
   card.position.set(0, 1.42, 0.86);

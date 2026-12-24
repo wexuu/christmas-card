@@ -64,7 +64,7 @@ async function realTimeRun() {
   await state(page, 'finished', 150000);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   const seen = await page.evaluate(() => window.seen);
-  check(seen.length === 17 && seen.at(-1) === 'finale', 'played from START to the finale in real time', `${seconds} s, ${seen.length} beats`);
+  check(seen.length === 18 && seen.at(-1) === 'finale', 'played from START to the finale in real time', `${seconds} s, ${seen.length} beats`);
   await page.waitForTimeout(700);
   await page.click('#replay');
   await state(page, 'playing');
@@ -99,7 +99,7 @@ async function names() {
 
 /** Opens the finale and lists every text drawn on the 3D models' canvases. */
 async function finaleTexts(query) {
-  const page = await open(`?${query}t=67&freeze=1`, {}, (p) => p.addInitScript(() => {
+  const page = await open(`?${query}t=73&freeze=1`, {}, (p) => p.addInitScript(() => {
     window.drawn = [];
     const original = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
@@ -123,8 +123,8 @@ async function noName() {
 
   const { page, drawn, wishes } = await finaleTexts('');
   await page.screenshot({ path: `${OUT}phone-noname-finale.png` });
-  check(wishes.startsWith('Wesołych Świąt! Zdrowia'), 'no name: wishes address nobody', wishes.slice(0, 40));
-  const wanted = ['DLA CIEBIE', 'DLA', 'CIEBIE', 'MIEJSCE DLA', 'GOŚCIA'];
+  check(wishes.startsWith('Wesołych Świąt! Skoro nawet'), 'no name: wishes address nobody', wishes.slice(0, 40));
+  const wanted = ['KARTKA DLA CIEBIE', 'DLA', 'CIEBIE', 'MIEJSCE DLA'];
   const missing = wanted.filter((text) => !drawn.includes(text));
   check(missing.length === 0, 'no name: scene shows the neutral texts', missing.join());
   const bad = [...drawn, wishes, await page.title()].filter((text) => !text.trim() || /grubas|undefined|null|:\s*$|, ?!/i.test(text));
@@ -132,10 +132,10 @@ async function noName() {
   await page.context().close();
 
   const named = await finaleTexts('dla=Ola&');
-  check(named.wishes.startsWith('Wesołych Świąt, Ola! Zdrowia'), 'with a name: wishes use it', named.wishes.slice(0, 40));
+  check(named.wishes.startsWith('Wesołych Świąt, Ola! Skoro nawet'), 'with a name: wishes use it', named.wishes.slice(0, 40));
   const uses = named.drawn.filter((text) => text === 'Ola').length;
-  check(uses === 3 && named.drawn.includes('DLA: Ola') && !wanted.some((text) => named.drawn.includes(text)),
-    'with a name: belt, presents, place card and LED screen use it');
+  check(uses === 2 && named.drawn.includes('KARTKA DLA: Ola') && named.drawn.includes('MIEJSCE DLA:') && !wanted.some((text) => named.drawn.includes(text)),
+    'with a name: presents, place card and LED screen use it');
   await named.page.context().close();
 }
 
@@ -207,7 +207,7 @@ async function overlays() {
   check(found.beats === '', 'no beat carries chat or subtitle data', found.beats);
   check(found.silent === '', 'every beat has a caption, a banner or a round card', found.silent);
   const texts = new Set();
-  for (let t = 0.5; t < 62.4; t += 1) {
+  for (let t = 0.5; t < 71.5; t += 1) {
     await page.evaluate((time) => {
       window.card.timeline.seek(time);
       return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -228,36 +228,66 @@ async function story() {
       .filter((el) => !/url|image$|width|height|type|locale/.test(el.getAttribute('property') ?? ''));
     return {
       beats: beats.flatMap((b) => [
-        b.screen,
+        ...b.screen,
         ...(b.captions ?? []).map((c) => c[2]),
         ...(b.banners ?? []).flatMap((c) => c.slice(3)),
         ...(b.sounds ?? []).filter((c) => c[1] === 'say').map((c) => c[2]),
       ]),
       page: [...document.querySelectorAll('h1, h2, p, button, title')].map((el) => el.textContent).concat(meta.map((el) => el.content)),
-      wishes: beats.filter((b) => /-(kaczynski|tusk)$/.test(b.id) && b.captions).map((b) => b.captions[0][2]),
-      speakers: beats.filter((b) => /-(kaczynski|tusk)$/.test(b.id) && b.captions).map((b) => (b.id.endsWith('tusk') ? 'T' : 'K')).join(),
+      captions: beats.filter((b) => b.captions).map((b) => {
+        const [from, to, text] = b.captions[0];
+        return { text, seconds: Math.min(to, b.dur) - from, spoken: b.sounds.filter((c) => c[1] === 'say').map((c) => c[2]).join(' ') };
+      }),
       busy: beats.filter((b) => (b.captions ?? []).length + (b.banners ?? []).length > 1).map((b) => b.id),
     };
   });
   const all = [...drawn, ...texts.beats, ...texts.page];
-  const stray = all.filter((text) => /rodzyn|sernik|cebul|barszcz|igie[łl]|na żywo|zmyw|ścierk|ręcznik|karp|pier[oó]g|opłat|ostrożn|walk|stop!/i.test(text));
-  check(stray.length === 0, 'story: no leftovers from the old jokes or the food fight', stray.join(' | '));
-  // The card at the end must repeat what was wished in the rounds
-  const card = await page.locator('#wishes').innerText();
-  const themes = ['zdrowi', 'sił', 'spokoj', 'czas', 'radoś', 'szczęści'];
-  const wishes = texts.wishes.map((text) => text.toLowerCase());
-  check(wishes.length === 6 && themes.every((word, i) => wishes[i].includes(word) && card.toLowerCase().includes(word)),
-    'story: all six wishes return on the wishes card');
-  check(texts.speakers === 'K,T,T,K,K,T', 'story: both give the same number of wishes', texts.speakers);
-  const numbers = all.filter((text) => (text.match(/\d+/g) ?? []).some((n) => n !== '67'));
-  check(numbers.length === 0, 'story: 67 is the only number', numbers.join(' | '));
+  const stray = all.filter((text) => /rodzyn|sernik|cebul|barszcz|igie[łl]|na żywo|zmyw|ścierk|ręcznik|pier[oó]g|opłat|ostrożn|stop!|remis|wynik|gala życzeń|najlepsze życz|każde życz|życzy lepiej|mistrz|utkn|gościa/i.test(text));
+  check(stray.length === 0, 'story: no leftovers from earlier versions', stray.join(' | '));
+  const plain = (text) => text.toLowerCase().replace('sześćdziesiąt siedem', '67').replace(/[^\p{L}\d]+/gu, ' ').trim();
+  const differs = texts.captions.filter((c) => plain(c.text) !== plain(c.spoken)).map((c) => c.text);
+  check(differs.length === 0, 'story: every caption is spoken in the same words', differs.join(' | '));
+  const pace = Math.max(...texts.captions.map((c) => c.text.length / c.seconds));
+  check(pace < 14, 'story: every caption stays long enough to read', `at most ${pace.toFixed(1)} characters per second`);
+  const numbers = all.filter((text) => (text.replace('RUNDA 1', '').match(/\d+/g) ?? []).some((n) => n !== '67'));
+  check(numbers.length === 0, 'story: 67 is the only number, apart from round 1', numbers.join(' | '));
+  // What is explained by a beat must not be visible before it, or come back after it
+  const order = await page.evaluate(() => {
+    const { stage, timeline } = window.card;
+    const at = (id) => timeline.beats.findIndex((b) => b.id === id);
+    const wrong = [];
+    let start = 0;
+    timeline.beats.forEach((beat, i) => {
+      const length = Math.min(beat.dur, 5);
+      for (let t = 0.05; t < length; t += 0.25) {
+        timeline.seek(start + t);
+        stage.reset();
+        beat.update(stage, t);
+        const rule = (ok, what) => { if (!ok) wrong.push(`${beat.id} ${t.toFixed(2)}: ${what}`); };
+        const { K, T, N } = stage;
+        rule(i >= at('star') || !stage.star.visible, 'star too early');
+        rule(i >= at('truce') || !stage.arena.night.visible, 'other stars too early');
+        rule(i >= at('reveal') || !stage.croc.visible, 'Bombardiro too early');
+        rule(i >= at('cargo') || !stage.presents.mesh.visible, 'presents too early');
+        rule(i === at('jets') || !stage.jets.some((j) => j.visible), 'jets outside their beat');
+        rule(i >= at('hats') || !stage.hats.some((h) => h.visible), 'hats too early');
+        rule(i <= at('hats') || stage.hats.every((h) => h.visible), 'somebody has no hat');
+        rule(i <= at('truce') || [K, T].every((p) => !p.armL.glove.visible && !p.armR.glove.visible), 'gloves after the truce');
+        rule(i >= at('truce') || [K, T].every((p) => p.armL.glove.visible && p.armR.glove.visible), 'gloves off before the truce');
+        rule(!N.armL.glove?.visible, 'referee wears gloves');
+      }
+      start += beat.dur;
+    });
+    return wrong;
+  });
+  check(order.length === 0, 'story: star, plane, presents, jets, gloves and hats appear only when explained', order.slice(0, 4).join(' | '));
   check(texts.busy.length === 0, 'story: at most one headline per beat', texts.busy.join());
   await page.context().close();
 }
 
 async function landscape() {
   const page = await open('', { viewport: { width: 844, height: 390 } });
-  for (const [id, t] of [['intro', 4], ['kaczynski', 6.5], ['zdrowie', 18.6], ['remis', 54.5], ['finale', 67]]) {
+  for (const [id, t] of [['intro', 4], ['kaczynski', 6.5], ['walka', 23.8], ['gwiazda', 29], ['rozejm', 53], ['finale', 73]]) {
     await page.goto(`${server.url}?dla=Grubas&freeze=1&t=${t}`);
     await page.waitForSelector('body[data-beat]');
     await page.waitForTimeout(900);
@@ -281,7 +311,7 @@ async function photos() {
   check(loaded === 'true,false,true', 'photos load; the show also runs while one is missing', loaded);
   await page.context().close();
 
-  const finale = await open('?t=67&freeze=1');
+  const finale = await open('?t=73&freeze=1');
   await state(finale, 'finished');
   const [credits] = await Promise.all([finale.context().waitForEvent('page'), finale.click('#wishes a')]);
   await credits.waitForLoadState();
@@ -293,9 +323,9 @@ async function photos() {
 
 async function screenshots(label, viewport) {
   const moments = {
-    intro: 4, kaczynski: 6.5, tusk: 9.5, najman: 12.5, 'runda-zdrowie': 15, 'zdrowie-1': 18.6, 'zdrowie-2': 22.4,
-    'spokoj-1': 28.5, 'spokoj-2': 32.3, eskorta: 35.8, bombardiro: 40.4, prezenty: 42.4, 'radosc-1': 47, 'radosc-2': 50.6,
-    remis: 54.5, przytulenie: 58, stol: 61, finale: 67,
+    intro: 4, kaczynski: 6.5, tusk: 9.5, najman: 12.5, tung: 15, tralalero: 17.2, 'runda-1': 19.8, walka: 23.8,
+    'stop': 25.2, gwiazda: 29, bombardiro: 34, prezenty: 37.8, eskorta: 41.4, 'eskorta-2': 43.8, zrzut: 46.6,
+    rozejm: 53, czapki: 57.4, stol: 63, 'puste-miejsce': 67, zyczenia: 70.5, finale: 73,
   };
   const page = await open('?dla=Grubas', { viewport });
   await state(page, 'welcome');
@@ -309,7 +339,7 @@ async function screenshots(label, viewport) {
       await page.goto(`${server.url}?dla=Grubas&freeze=1&t=${t}`);
       await page.waitForFunction(() => ['K', 'T', 'N'].every((who) => window.card?.stage[who].faceMap.hasPhoto));
     } else await page.evaluate((time) => window.card.timeline.seek(time), t);
-    await page.waitForTimeout(t > 62 ? 1500 : 800);
+    await page.waitForTimeout(t > 71.8 ? 1500 : 800);
     await page.screenshot({ path: `${OUT}${label}-${String(n++).padStart(2, '0')}-${id}.png` });
     const { calls, triangles } = await page.evaluate(() => window.card.stage.renderer.info.render);
     cost.calls = Math.max(cost.calls, calls);
