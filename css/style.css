@@ -83,7 +83,8 @@ body:not([data-state=welcome]):not([data-state=loading]):not([data-state=plain])
   paint-order: stroke fill;
 }
 #caption.gold { color: var(--gold); }
-#caption.red { color: #ff5367; }
+#caption.red { color: #ff7a88; }
+#caption.blue { color: #8cc4ff; }
 #caption.pop { animation: pop .35s cubic-bezier(.2, 1.2, .4, 1); }
 @keyframes pop { from { transform: scale(1.7) rotate(-4deg); } }
 
@@ -115,6 +116,7 @@ body:not([data-state=welcome]):not([data-state=loading]):not([data-state=plain])
 #wishes h2 { color: #b3162b; font-size: clamp(1.45rem, 6.6vw, 2.4rem); }
 #wishes p { margin: 10px 0; }
 #wishes small { display: block; margin-top: 12px; color: #6d5148; font-size: .8rem; }
+#wishes a { color: inherit; white-space: nowrap; }
 [data-state=finished] #wishes { display: block; animation: rise .6s ease-out; }
 @keyframes rise { from { transform: translateY(110%); } }
 

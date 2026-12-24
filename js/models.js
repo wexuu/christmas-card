@@ -20,29 +20,27 @@ export function treeBag(bag = new Bag(), [x, y, z] = [0, 0, 0], s = 1) {
   return bag;
 }
 
-/** Carp lying along +z, held by the tail at the origin. */
-export function carpBag(bag = new Bag(), [x, y, z] = [0, 0, 0]) {
-  bag.ball(0.42, '#c98f3a', [x, y, z + 0.95], [0.5, 0.85, 1.65]);
-  bag.ball(0.3, '#f0cf85', [x, y - 0.12, z + 0.98], [0.55, 0.8, 1.7]);
-  bag.box(0.08, 0.62, 0.3, '#a8662a', [x, y, z + 0.12]);
-  bag.box(0.06, 0.3, 0.5, '#a8662a', [x, y + 0.38, z + 0.9]);
-  for (const s of [-1, 1]) {
-    bag.ball(0.09, '#fff', [x + s * 0.17, y + 0.12, z + 1.4], undefined, 0);
-    bag.ball(0.05, '#111', [x + s * 0.24, y + 0.12, z + 1.43], undefined, 0);
-  }
-  bag.box(0.2, 0.08, 0.1, '#e58a7a', [x, y - 0.06, z + 1.64]);
-  return bag;
+/** Flat extruded shape, centred, for the things that fly out of a wish. */
+function token(shape, depth) {
+  return new Bag().add(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -depth / 2), '#ffffff').geometry();
 }
 
-export function pierogGeometry() {
-  const bag = new Bag();
-  bag.ball(0.3, '#f8e6ba', [0, 0, 0], [1.25, 0.6, 0.75]);
-  // Crimped edge along one side
-  for (let i = 0; i <= 8; i++) {
-    const a = (i / 8) * Math.PI;
-    bag.ball(0.085, '#dfbf7c', [Math.cos(a) * 0.36, 0, Math.sin(a) * 0.24], [1, 0.6, 1], 0);
-  }
-  return bag.geometry();
+export function heartGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -0.9);
+  shape.bezierCurveTo(-1.5, 0.1, -1.0, 1.1, -0.45, 0.95);
+  shape.bezierCurveTo(-0.2, 0.9, 0, 0.7, 0, 0.45);
+  shape.bezierCurveTo(0, 0.7, 0.2, 0.9, 0.45, 0.95);
+  shape.bezierCurveTo(1.0, 1.1, 1.5, 0.1, 0, -0.9);
+  return token(shape, 0.4);
+}
+
+export function starGeometry() {
+  return token(new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
+    const a = Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? 0.42 : 1;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  })), 0.35);
 }
 
 /** Chunky block digits: strokes are [x, y, w, h] on a 3 x 5 grid. */
@@ -123,64 +121,22 @@ export function buildJets(count) {
 
 // ---------------------------------------------------------------- set pieces
 
-/** Red and white checks. The big one also shows what the cloth is for. */
-function clothTexture(withPlate) {
-  return canvasTexture(512, 352, (g, w, h) => {
-    g.fillStyle = '#ffffff';
+/** The referee's score card. Every wish gets the same mark. */
+export function buildScoreCard() {
+  const root = new THREE.Group();
+  root.add(new Bag().box(0.08, 1.0, 0.08, '#8a5a30', [0, -0.85, 0]).box(1.3, 0.92, 0.07, '#d7263d').mesh());
+  const map = canvasTexture(256, 180, (g, w, h) => {
+    g.fillStyle = '#fffbe8';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(208,32,52,.5)';
-    for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 32, h);
-    for (let y = 0; y < h; y += 64) g.fillRect(0, y, w, 32);
-    g.strokeStyle = '#b3162b';
-    g.lineWidth = 14;
-    g.strokeRect(7, 7, w - 14, h - 14);
-    if (!withPlate) return;
-    const disc = (x, y, r, fill, line) => {
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fillStyle = fill;
-      g.fill();
-      g.strokeStyle = '#1f4f8f';
-      g.lineWidth = line;
-      g.stroke();
-    };
-    disc(w / 2, h / 2 + 8, 112, '#ffffff', 10);
-    disc(w / 2, h / 2 + 8, 70, '#eef5ff', 6);
-    for (const [x, y, r] of [[366, 92, 26], [404, 138, 17], [342, 52, 14], [146, 268, 22], [112, 226, 13]]) disc(x, y, r, '#d9f1ff', 5);
+    fitText(g, '67', w / 2, h / 2 + 8, w - 30, 165, { fill: '#1f6b3a' });
   });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.8), new THREE.MeshBasicMaterial({ map }));
+  face.position.z = 0.045;
+  root.add(face);
+  return root;
 }
 
-/** The referee's towel, as it flies through the air. */
-export function buildTowel() {
-  return new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.06, 0.86), new THREE.MeshLambertMaterial({ map: clothTexture(false) }));
-}
-
-/** The same towel, unfolded: clearly a dishcloth. */
-export function buildDishcloth() {
-  return new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.38), new THREE.MeshLambertMaterial({ map: clothTexture(true), side: THREE.DoubleSide }));
-}
-
-/** A wobbly tower of dirty dishes: the thing nobody wants to wash. */
-export function buildDishes() {
-  const bag = new Bag();
-  bag.tube(0.52, 0.46, 0.42, '#8d99a8', [0, 0.21, 0], undefined, 14); // pot
-  for (const s of [-1, 1]) bag.box(0.2, 0.07, 0.12, '#5b6675', [s * 0.6, 0.32, 0]);
-  let y = 0.45;
-  const colors = ['#ffffff', '#dfe9f5', '#ffffff', '#f5e3c8'];
-  for (let i = 0; i < 9; i++) {
-    const r = 0.52 - (i % 3) * 0.05;
-    const x = Math.sin(i * 2.3) * 0.07;
-    bag.tube(r, r * 0.62, 0.075, colors[i % 4], [x, y + 0.04, 0], [0, 0, Math.sin(i * 1.7) * 0.05], 14);
-    bag.ball(0.07, i % 2 ? '#a3132d' : '#9c6b2f', [x + r * 0.8 * Math.sin(i), y + 0.07, r * 0.75], [1.4, 0.6, 1], 0); // leftovers
-    y += 0.095;
-  }
-  bag.tube(0.3, 0.17, 0.26, '#d9e4f2', [0.03, y + 0.14, 0], undefined, 12).tube(0.27, 0.27, 0.02, '#a3132d', [0.03, y + 0.26, 0], undefined, 12);
-  bag.tube(0.17, 0.14, 0.28, '#ffd95a', [0, y + 0.4, 0], [0, 0, 0.12], 10);
-  bag.box(0.06, 0.6, 0.04, '#b8c2cf', [0.16, y + 0.42, 0.1], [0, 0, -0.45]);
-  return bag.mesh();
-}
-
-/** The prize: whoever is on this belt does not wash up. That is the recipient. */
+/** The prize of the gala. It goes to the recipient. */
 export function buildBelt(name) {
   const root = new THREE.Group();
   root.add(new Bag()
@@ -195,8 +151,8 @@ export function buildBelt(name) {
     g.roundRect(4, 4, w - 8, h - 8, 60);
     g.fill();
     fitText(g, '★ 67 ★', w / 2, 60, w - 80, 62, { fill: '#a3131f' });
-    fitText(g, name || 'GOŚĆ', w / 2, 158, w - 60, 110, { fill: '#3a1c00' });
-    fitText(g, 'NIE ZMYWA', w / 2, 254, w - 90, 72, { fill: '#a3131f' });
+    fitText(g, name || 'DLA CIEBIE', w / 2, 158, w - 60, 110, { fill: '#3a1c00' });
+    fitText(g, 'NAJLEPSZE ŻYCZENIA', w / 2, 254, w - 70, 72, { fill: '#a3131f' });
   });
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map, transparent: true }));
   plate.position.z = 0.1;

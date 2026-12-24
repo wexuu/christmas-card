@@ -13,17 +13,17 @@ async function drawSheet({ cells, columns, cell }) {
   const { Person } = await load('js/people.js');
   const { buildTung, buildBombardiro, buildTralalero } = await load('js/creatures.js');
   const cache = {};
+  const photos = [];
   const make = (id) => {
     if (cache[id]) return cache[id];
-    const [kind, expr] = id.split(':');
-    const creature = { tung: buildTung, bombardiro: buildBombardiro, tralalero: buildTralalero }[kind];
+    const creature = { tung: buildTung, bombardiro: buildBombardiro, tralalero: buildTralalero }[id];
     if (creature) {
       const object = creature();
       if (object.sign) object.sign.visible = false;
       cache[id] = object;
     } else {
-      const person = new Person(kind);
-      person.face(expr ?? 'normal');
+      const person = new Person(id);
+      photos.push(person.faceMap);
       person.label.visible = false; // the point is to recognise them without it
       cache[id] = person.root;
     }
@@ -41,6 +41,8 @@ async function drawSheet({ cells, columns, cell }) {
   const key = new THREE.DirectionalLight('#fff0d8', 2);
   key.position.set(3, 8, 7);
   scene.add(key);
+  for (const [id] of cells) make(id);
+  while (photos.some((map) => !map.hasPhoto)) await new Promise((done) => setTimeout(done, 50));
   cells.forEach(([id, pos, target, fov], i) => {
     const object = make(id);
     scene.add(object);
@@ -65,15 +67,15 @@ const SHEETS = {
     columns: 3,
     cell: [560, 600],
     cells: [
-      ['kaczynski', [0, 2.35, 5], [0, 2.3, 0], 17],
-      ['tusk', [0, 2.98, 5], [0, 2.96, 0], 18],
-      ['najman', [0, 2.8, 5], [0, 2.75, 0], 17],
-      ['kaczynski:happy', [2.2, 2.6, 4.5], [0, 2.3, 0], 18],
-      ['tusk:hit', [-2.2, 3.2, 4.5], [0, 2.92, 0], 18],
-      ['najman:happy', [2.2, 3.0, 4.5], [0, 2.75, 0], 18],
-      ['kaczynski', [1.2, 2.2, 8], [0, 1.7, 0], 28],
-      ['tusk', [-1.2, 2.2, 8], [0, 1.7, 0], 28],
-      ['najman', [1.2, 2.2, 8], [0, 1.7, 0], 28],
+      ['kaczynski', [0, 2.3, 5], [0, 2.3, 0], 19],
+      ['tusk', [0, 2.8, 5], [0, 2.8, 0], 19],
+      ['najman', [0, 2.85, 5], [0, 2.85, 0], 19],
+      ['kaczynski', [2.6, 2.7, 4.3], [0, 2.3, 0], 20],
+      ['tusk', [-2.6, 3.2, 4.3], [0, 2.8, 0], 20],
+      ['najman', [2.6, 3.2, 4.3], [0, 2.85, 0], 20],
+      ['kaczynski', [1.2, 2.2, 8], [0, 1.8, 0], 28],
+      ['tusk', [-1.2, 2.2, 8], [0, 1.8, 0], 28],
+      ['najman', [1.2, 2.2, 8], [0, 1.8, 0], 28],
     ],
   },
   'creatures-sheet.png': {

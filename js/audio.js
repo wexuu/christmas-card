@@ -1,5 +1,5 @@
 // All sound is synthesised with Web Audio. The melodies are traditional and in the
-// public domain: "Jingle Bells" for the fight and "Silent Night" for the finale.
+// public domain: "Jingle Bells" for the show and "Silent Night" for the finale.
 
 const NOTE = { C4: 60, D4: 62, E4: 64, F4: 65, G4: 67, A4: 69, B4: 71, C5: 72, D5: 74, E5: 76, F5: 77, G5: 79, _: null };
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
@@ -121,9 +121,12 @@ export class Sound {
       }
     },
     whoosh: (t) => this.#hiss('bandpass', 300, 2600, t, 0.5, 0.5, 0.25),
-    slap: (t) => {
-      this.#hiss('highpass', 1800, 700, t, 0.13, 0.8);
-      this.#tone('sine', 190, 50, t, 0.2, 0.7);
+    chime: (t) => {
+      [784, 988, 1175, 1568].forEach((f, i) => this.#tone('sine', f, f, t + i * 0.09, 0.9, 0.22));
+    },
+    pop: (t) => {
+      this.#hiss('highpass', 2500, 900, t, 0.1, 0.5);
+      this.#tone('sine', 300, 900, t, 0.12, 0.35);
     },
     thud: (t) => {
       this.#tone('sine', 130, 40, t, 0.28, 0.8);
@@ -133,9 +136,6 @@ export class Sound {
       for (const at of [0, 0.16, 0.32]) {
         for (const f of [466, 587, 698]) this.#tone('sawtooth', f, f * 0.98, t + at, at === 0.32 ? 0.5 : 0.13, 0.11);
       }
-    },
-    whistle: (t) => {
-      for (let i = 0; i < 9; i++) this.#tone('square', 2350 + (i % 2) * 190, 2350 + (i % 2) * 190, t + i * 0.045, 0.06, 0.1);
     },
     cheer: (t) => {
       this.#hiss('bandpass', 700, 1100, t, 2.4, 0.4, 0.5);
@@ -147,10 +147,6 @@ export class Sound {
     },
     propeller: (t) => {
       for (let i = 0; i < 46; i++) this.#tone('sawtooth', 74, 60, t + i * 0.075, 0.07, 0.2 * Math.sin((i / 46) * Math.PI) + 0.01);
-    },
-    crack: (t) => {
-      this.#hiss('highpass', 3200, 1800, t, 0.05, 0.8, 0.002);
-      this.#hiss('highpass', 2600, 1500, t + 0.07, 0.06, 0.6, 0.002);
     },
   };
 

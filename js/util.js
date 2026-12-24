@@ -6,8 +6,6 @@ export const lerp = (a, b, p) => a + (b - a) * p;
 export const smooth = (p) => { p = clamp(p); return p * p * (3 - 2 * p); };
 /** Progress of t through the window [a, b], clamped to 0..1. */
 export const seg = (t, a, b) => clamp((t - a) / (b - a));
-/** 1 at the moment `at`, decaying afterwards; 0 before it. */
-export const decay = (t, at, speed = 5) => (t < at ? 0 : Math.exp(-(t - at) * speed));
 
 /** Deterministic pseudo-random generator, so every replay looks the same. */
 export function seeded(seed) {

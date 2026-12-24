@@ -23,7 +23,7 @@ async function worker() {
       if (m.type() === 'error' && !m.location().url.includes('/faces/')) console.log(times[i], m.text());
     });
     await page.goto(`${server.url}?dla=Ciocia%20Basia&freeze=1&t=${times[i]}`);
-    await page.waitForSelector('body[data-beat]');
+    await page.waitForSelector('body[data-beat]', { timeout: 8000 });
     await page.waitForTimeout(900);
     shots[i] = (await page.screenshot({ type: 'jpeg', quality: 85 })).toString('base64');
     await page.close();

@@ -1,16 +1,13 @@
 // Owns the renderer, camera and every actor. A frame is a pure function of time:
 // reset() puts everything back to neutral, then the current beat poses it again.
 import * as THREE from '../vendor/three.module.js';
-import { clamp, decay, lerp, paint, smooth, textSprite } from './util.js';
+import { clamp, lerp, paint, smooth } from './util.js';
 import { buildArena } from './arena.js';
 import { Person } from './people.js';
 import { buildBombardiro, buildTralalero, buildTung } from './creatures.js';
 import {
-  buildBelt, buildDishcloth, buildDishes, buildJets, buildTable, buildTowel,
-  pierogGeometry, presentMaterial, sixtySevenGeometry,
+  buildBelt, buildJets, buildScoreCard, buildTable, heartGeometry, presentMaterial, sixtySevenGeometry, starGeometry,
 } from './models.js';
-
-const HIT_WORDS = ['PLASK!', 'ŁUP!', 'CHRUP!'];
 
 /** InstancedMesh refilled every frame: clear(), then push() what should be visible. */
 class Pool {
@@ -64,27 +61,22 @@ export class Stage {
     this.jets = buildJets(5);
     this.belt = buildBelt(name);
     this.table = buildTable(name);
-    this.towels = [buildTowel(), buildTowel()];
-    this.cloth = buildDishcloth();
-    this.dishes = buildDishes();
-    this.extras = [this.tung, this.tralalero, this.croc, ...this.jets, this.belt, this.table, ...this.towels, this.cloth, this.dishes];
+    this.cards = [buildScoreCard(), buildScoreCard()];
+    this.extras = [this.tung, this.tralalero, this.croc, ...this.jets, this.belt, this.table, ...this.cards];
     scene.add(...this.extras);
 
     this.presents = new Pool(scene, new THREE.BoxGeometry(1, 1, 1), presentMaterial(name), 26)
       .tint(['#ff8d8d', '#8fe0a5', '#9cc8ff', '#ffd58a']);
-    this.pierogi = new Pool(scene, pierogGeometry(), paint, 16);
+    const glossy = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a2a2a' });
+    this.hearts = new Pool(scene, heartGeometry(), glossy, 40).tint(['#ff3b5c', '#ff7d9c', '#e0263b', '#ffb3c4']);
+    this.stars = new Pool(scene, starGeometry(), glossy, 40).tint(['#ffd95a', '#fff3c4', '#ffc02e']);
+    this.confetti = new Pool(scene, new THREE.BoxGeometry(1, 0.6, 0.08), new THREE.MeshLambertMaterial(), 90)
+      .tint(['#ff3b5c', '#ffd23f', '#38d66b', '#4fa8ff', '#ff7de0']);
     this.sixSevens = new Pool(scene, sixtySevenGeometry(), paint, 34);
     this.smoke = new Pool(scene, new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.8 }), 130)
       .tint(['#e0263b', '#ffffff', '#2c56c4', '#ffffff', '#e0263b']);
-    this.pools = [this.presents, this.pierogi, this.sixSevens, this.smoke];
+    this.pools = [this.presents, this.hearts, this.stars, this.confetti, this.sixSevens, this.smoke];
 
-    this.stars = HIT_WORDS.map((word) => {
-      const sprite = textSprite(word, { fill: '#ffe45c', stroke: '#c41020', scale: 2.6 });
-      sprite.material.depthTest = false;
-      sprite.renderOrder = 5;
-      scene.add(sprite);
-      return sprite;
-    });
     this.resize();
   }
 
@@ -107,10 +99,7 @@ export class Stage {
     this.T.at(1.35, 0, -0.8);
     this.N.at(0, -1.9, 0);
     for (const o of this.extras) o.visible = false;
-    this.dishes.scale.setScalar(1);
-    this.dishes.rotation.set(0, 0, 0);
     this.tung.sign.visible = true;
-    for (const s of this.stars) s.visible = false;
     for (const p of this.pools) p.clear();
     this.frontRopes = true;
     this.punch = 0;
@@ -136,45 +125,45 @@ export class Stage {
       arm.rotation.set(-1.25 - w * 0.35, 0, side * 0.32);
       return [side * 0.92, 1.45 + w * 0.42, 0.95];
     };
-    const { six, seven } = person.props;
+    const [six, seven] = person.digits;
     six.visible = seven.visible = true;
     six.position.set(...place(person.armR, -1, wave));
     seven.position.set(...place(person.armL, 1, -wave));
     person.head.rotation.z = wave * 0.12;
   }
 
-  /** Overhead swing of a held prop, landing at time `at`. */
-  swing(person, t, at) {
-    if (t < at - 0.45 || t > at + 0.6) return;
-    const windup = smooth((t - at + 0.45) / 0.3);
-    const strike = smooth((t - at + 0.13) / 0.13);
-    const recover = smooth((t - at - 0.15) / 0.4);
-    person.main.rotation.x = lerp(lerp(lerp(-1.45, -2.9, windup), -0.85, strike), -1.45, recover);
-    person.body.rotation.x = 0.3 * strike * (1 - recover) - 0.15 * windup * (1 - strike);
-    person.body.rotation.y = person.side * -0.5 * strike * (1 - recover);
+  /** Raises a score card next to the referee; `p` goes from 0 (hidden) to 1 (up). */
+  score(p, side = -1) {
+    if (p <= 0) return;
+    const { N } = this;
+    const card = this.cards[side < 0 ? 0 : 1];
+    const arm = side < 0 ? N.armR : N.armL;
+    arm.rotation.set(0, 0, side * 2.62 * p);
+    card.visible = true;
+    card.position.set(N.root.position.x + side * 1.25, N.root.position.y + lerp(1.4, 3.85, p), N.root.position.z + 0.1);
+    card.rotation.set(0, 0, side * -0.1);
+    card.scale.setScalar(Math.max(0.01, p));
   }
 
-  /** Cartoon reaction, comic word and camera shake for a hit at time `at`. */
-  hit(person, t, at, word, power = 1) {
-    const k = decay(t, at, 4);
-    if (k < 0.02) return;
-    person.body.rotation.x = -0.65 * k * power;
-    person.head.rotation.y = Math.sin((t - at) * 26) * 0.7 * k;
-    person.root.position.y += Math.sin(clamp((t - at) / 0.35) * Math.PI) * 0.35 * power;
-    if (t - at < 0.65) person.face('hit');
-    this.shake = Math.max(this.shake, k * 0.22 * power);
-    this.punch = Math.max(this.punch, k * 0.16 * power);
-    this.word(word, t, at, person.root.position.x * 0.4, person.height + 0.7);
-  }
-
-  /** Comic sound word that pops up at time `at`. */
-  word(text, t, at, x, y) {
-    if (t < at || t - at > 0.75) return;
-    const s = 2.7 * smooth((t - at) / 0.1);
-    const sprite = this.stars[HIT_WORDS.indexOf(text)];
-    sprite.visible = true;
-    sprite.scale.set(s, s / 4, 1);
-    sprite.position.set(x, y + (t - at) * 0.5, 1.4);
+  /**
+   * A stream of small things rising from a point, starting at time `from`.
+   * `fall` pulls them down again, which turns a drift of hearts into confetti.
+   */
+  shower(pool, t, from, [x, y, z], { count = 24, size = 0.15, spread = 1.3, rise = 1.5, fall = 0, gap = 0.08, life = 2.6 } = {}) {
+    for (let i = 0; i < count; i++) {
+      const age = t - from - i * gap;
+      if (age <= 0 || age > life) continue;
+      const a = i * 2.4;
+      const out = spread * (0.35 + ((i * 0.618) % 1) * 0.65) * (1 - Math.exp(-age * 1.6));
+      const fade = Math.min(1, age * 5, (life - age) * 3);
+      pool.push(
+        x + Math.cos(a) * out,
+        y + age * rise * (0.8 + ((i * 0.37) % 1) * 0.5) - fall * age * age,
+        z + Math.sin(a) * out * 0.45,
+        fall ? age * 6 + i : 0, Math.sin(age * 3 + i) * 0.7, fall ? age * 4 + i : Math.sin(age * 2 + i) * 0.25,
+        size * fade * (0.8 + (i % 3) * 0.2),
+      );
+    }
   }
 
   /** Falling 3D "67"s. */
@@ -228,6 +217,27 @@ export class Stage {
     const w = window.innerWidth;
     const h = window.innerHeight;
     camera.setViewOffset(w, h, wide ? w * 0.2 * this.shift : 0, h * (wide ? -0.09 : lerp(-0.07, 0.18, this.shift)), w, h);
+    this.keepLabelsOnScreen();
     this.renderer.render(this.scene, camera);
+  }
+
+  /** Name labels near the edge slide inwards instead of being cut off. */
+  keepLabelsOnScreen() {
+    const { camera } = this;
+    camera.updateMatrixWorld();
+    const v = this.labelPoint ??= new THREE.Vector3();
+    for (const { root, label } of [this.K, this.T, this.N]) {
+      if (!root.visible || !label.visible) continue;
+      root.updateMatrixWorld(true);
+      label.getWorldPosition(v);
+      const depth = v.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      if (depth > -0.1) continue;
+      v.project(camera);
+      const half = ((label.scale.x / 2) * camera.projectionMatrix.elements[0]) / -depth;
+      const room = Math.max(0, 0.97 - half);
+      if (Math.abs(v.x) <= room) continue;
+      v.x = clamp(v.x, -room, room);
+      label.position.copy(root.worldToLocal(v.unproject(camera)));
+    }
   }
 }

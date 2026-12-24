@@ -1,6 +1,6 @@
 // End-to-end checks in headless Chromium: npm run verify
-// Screenshots go to .agent/screenshots/. Takes a bit over a minute, because one
-// check watches the whole show in real time.
+// Screenshots go to .agent/screenshots/. Takes over a minute, because one check
+// watches the whole show in real time.
 import { chromium } from 'playwright';
 import { mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -20,13 +20,13 @@ const check = (ok, label, detail = '') => {
 };
 
 const problems = [];
-/** Opens the page and records every error except the optional face images. */
+/** Opens the page and records every error. */
 async function open(query, options = {}, setup) {
   const context = await browser.newContext({ viewport: PHONE, ...options });
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push(`${query}: ${e.message}`));
   page.on('console', (m) => {
-    if (['error', 'warning'].includes(m.type()) && !/\/faces\/\w+\.png/.test(m.location().url)
+    if (['error', 'warning'].includes(m.type())
       && !/GPU stall|GL Driver Message/.test(m.text())) problems.push(`${query}: ${m.text()}`);
   });
   page.on('request', (r) => {
@@ -64,7 +64,7 @@ async function realTimeRun() {
   await state(page, 'finished', 150000);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   const seen = await page.evaluate(() => window.seen);
-  check(seen.length === 15 && seen.at(-1) === 'finale', 'played from START to the finale in real time', `${seconds} s, ${seen.length} beats`);
+  check(seen.length === 17 && seen.at(-1) === 'finale', 'played from START to the finale in real time', `${seconds} s, ${seen.length} beats`);
   await page.waitForTimeout(700);
   await page.click('#replay');
   await state(page, 'playing');
@@ -99,7 +99,7 @@ async function names() {
 
 /** Opens the finale and lists every text drawn on the 3D models' canvases. */
 async function finaleTexts(query) {
-  const page = await open(`?${query}t=64&freeze=1`, {}, (p) => p.addInitScript(() => {
+  const page = await open(`?${query}t=67&freeze=1`, {}, (p) => p.addInitScript(() => {
     window.drawn = [];
     const original = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
@@ -124,7 +124,7 @@ async function noName() {
   const { page, drawn, wishes } = await finaleTexts('');
   await page.screenshot({ path: `${OUT}phone-noname-finale.png` });
   check(wishes.startsWith('Wesołych Świąt! Zdrowia'), 'no name: wishes address nobody', wishes.slice(0, 40));
-  const wanted = ['WSZYSTKIEGO DOBREGO!', 'GOŚĆ', 'DLA', 'CIEBIE', 'MIEJSCE DLA', 'GOŚCIA'];
+  const wanted = ['DLA CIEBIE', 'DLA', 'CIEBIE', 'MIEJSCE DLA', 'GOŚCIA'];
   const missing = wanted.filter((text) => !drawn.includes(text));
   check(missing.length === 0, 'no name: scene shows the neutral texts', missing.join());
   const bad = [...drawn, wishes, await page.title()].filter((text) => !text.trim() || /grubas|undefined|null|:\s*$|, ?!/i.test(text));
@@ -134,7 +134,7 @@ async function noName() {
   const named = await finaleTexts('dla=Ola&');
   check(named.wishes.startsWith('Wesołych Świąt, Ola! Zdrowia'), 'with a name: wishes use it', named.wishes.slice(0, 40));
   const uses = named.drawn.filter((text) => text === 'Ola').length;
-  check(uses === 3 && named.drawn.includes('SPECJALNIE DLA: Ola') && !wanted.some((text) => named.drawn.includes(text)),
+  check(uses === 3 && named.drawn.includes('DLA: Ola') && !wanted.some((text) => named.drawn.includes(text)),
     'with a name: belt, presents, place card and LED screen use it');
   await named.page.context().close();
 }
@@ -207,7 +207,7 @@ async function overlays() {
   check(found.beats === '', 'no beat carries chat or subtitle data', found.beats);
   check(found.silent === '', 'every beat has a caption, a banner or a round card', found.silent);
   const texts = new Set();
-  for (let t = 0.5; t < 57.5; t += 1) {
+  for (let t = 0.5; t < 62.4; t += 1) {
     await page.evaluate((time) => {
       window.card.timeline.seek(time);
       return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -215,7 +215,7 @@ async function overlays() {
     texts.add((await page.locator('body').innerText()).replace(/\s+/g, ' ').trim());
   }
   const bad = [...texts].filter((text) => /widzów|NA ŻYWO|ciocia_|wujek_|undefined/i.test(text));
-  check(texts.size > 10 && bad.length === 0, 'no chat, subtitles or viewer badge at any second of the show', bad[0] ?? `${texts.size} different texts`);
+  check(texts.size > 12 && bad.length === 0, 'no chat, subtitles or viewer badge at any second of the show', bad[0] ?? `${texts.size} different texts`);
   await page.context().close();
 }
 
@@ -234,12 +234,21 @@ async function story() {
         ...(b.sounds ?? []).filter((c) => c[1] === 'say').map((c) => c[2]),
       ]),
       page: [...document.querySelectorAll('h1, h2, p, button, title')].map((el) => el.textContent).concat(meta.map((el) => el.content)),
+      wishes: beats.filter((b) => /-(kaczynski|tusk)$/.test(b.id) && b.captions).map((b) => b.captions[0][2]),
+      speakers: beats.filter((b) => /-(kaczynski|tusk)$/.test(b.id) && b.captions).map((b) => (b.id.endsWith('tusk') ? 'T' : 'K')).join(),
       busy: beats.filter((b) => (b.captions ?? []).length + (b.banners ?? []).length > 1).map((b) => b.id),
     };
   });
   const all = [...drawn, ...texts.beats, ...texts.page];
-  const stray = all.filter((text) => /rodzyn|sernik|cebul|barszcz|igie[łl]|na żywo/i.test(text));
-  check(stray.length === 0, 'story: no leftovers from the old jokes', stray.join(' | '));
+  const stray = all.filter((text) => /rodzyn|sernik|cebul|barszcz|igie[łl]|na żywo|zmyw|ścierk|ręcznik|karp|pier[oó]g|opłat|ostrożn|walk|stop!/i.test(text));
+  check(stray.length === 0, 'story: no leftovers from the old jokes or the food fight', stray.join(' | '));
+  // The card at the end must repeat what was wished in the rounds
+  const card = await page.locator('#wishes').innerText();
+  const themes = ['zdrowi', 'sił', 'spokoj', 'czas', 'radoś', 'szczęści'];
+  const wishes = texts.wishes.map((text) => text.toLowerCase());
+  check(wishes.length === 6 && themes.every((word, i) => wishes[i].includes(word) && card.toLowerCase().includes(word)),
+    'story: all six wishes return on the wishes card');
+  check(texts.speakers === 'K,T,T,K,K,T', 'story: both give the same number of wishes', texts.speakers);
   const numbers = all.filter((text) => (text.match(/\d+/g) ?? []).some((n) => n !== '67'));
   check(numbers.length === 0, 'story: 67 is the only number', numbers.join(' | '));
   check(texts.busy.length === 0, 'story: at most one headline per beat', texts.busy.join());
@@ -248,7 +257,7 @@ async function story() {
 
 async function landscape() {
   const page = await open('', { viewport: { width: 844, height: 390 } });
-  for (const [id, t] of [['intro', 4], ['kaczynski', 7], ['karp', 27], ['finale', 64]]) {
+  for (const [id, t] of [['intro', 4], ['kaczynski', 6.5], ['zdrowie', 18.6], ['remis', 54.5], ['finale', 67]]) {
     await page.goto(`${server.url}?dla=Grubas&freeze=1&t=${t}`);
     await page.waitForSelector('body[data-beat]');
     await page.waitForTimeout(900);
@@ -263,26 +272,30 @@ async function landscape() {
   await page.context().close();
 }
 
-async function faceOverride() {
-  // Pretend faces/najman.png exists by answering that one request with another picture
-  const page = await open('?t=13&freeze=1', {}, (p) => p.route('**/faces/najman.png', (route) => route.fulfill({
-    path: fileURLToPath(new URL('../og.jpg', import.meta.url)), contentType: 'image/jpeg',
-  })));
+async function photos() {
+  // Tusk's photo is held back: the other two must load, and he must get the stand-in
+  const page = await open('?t=8&freeze=1', {}, (p) => p.route('**/faces/tusk.png', () => {}));
   await page.waitForSelector('body[data-beat]');
   await page.waitForTimeout(800);
-  const [najman, tusk] = await page.evaluate(() => ['N', 'T'].map((who) => {
-    const { normal, happy } = window.card.stage[who].faces;
-    return normal.image.toDataURL() === happy.image.toDataURL();
-  }));
-  check(najman && !tusk, 'an image in faces/ replaces only that face');
+  const loaded = await page.evaluate(() => ['K', 'T', 'N'].map((who) => Boolean(window.card.stage[who].faceMap.hasPhoto)).join());
+  check(loaded === 'true,false,true', 'photos load; the show also runs while one is missing', loaded);
   await page.context().close();
+
+  const finale = await open('?t=67&freeze=1');
+  await state(finale, 'finished');
+  const [credits] = await Promise.all([finale.context().waitForEvent('page'), finale.click('#wishes a')]);
+  await credits.waitForLoadState();
+  const text = await credits.locator('body').innerText();
+  check(['kaczynski', 'tusk', 'najman'].every((id) => text.includes(`${id}.png`)) && text.split('commons.wikimedia.org/wiki/File:').length === 4,
+    'the photo credits open from the wishes card');
+  await finale.context().close();
 }
 
 async function screenshots(label, viewport) {
   const moments = {
-    intro: 4, kaczynski: 6.6, tusk: 9.8, najman: 13, 'runda-pierogi': 15.6, pierogi: 18.15, 'pierogi-stop': 20.5,
-    karp: 25.25, 'karp-stop': 27.6, eskorta: 30.35, bombardiro: 35.8, prezenty: 37.8, oplatek: 42.95, 'oplatek-stop': 45,
-    remis: 49, scierka: 52.6, finale: 64,
+    intro: 4, kaczynski: 6.5, tusk: 9.5, najman: 12.5, 'runda-zdrowie': 15, 'zdrowie-1': 18.6, 'zdrowie-2': 22.4,
+    'spokoj-1': 28.5, 'spokoj-2': 32.3, eskorta: 35.8, bombardiro: 40.4, prezenty: 42.4, 'radosc-1': 47, 'radosc-2': 50.6,
+    remis: 54.5, przytulenie: 58, stol: 61, finale: 67,
   };
   const page = await open('?dla=Grubas', { viewport });
   await state(page, 'welcome');
@@ -291,9 +304,12 @@ async function screenshots(label, viewport) {
   const cost = { calls: 0, triangles: 0 };
   let n = 1;
   for (const [id, t] of Object.entries(moments)) {
-    await page.goto(`${server.url}?dla=Grubas&freeze=1&t=${t}`);
-    await page.waitForSelector('body[data-beat]');
-    await page.waitForTimeout(900);
+    // One page for all moments: seeking is much faster than loading the site again
+    if (n === 1) {
+      await page.goto(`${server.url}?dla=Grubas&freeze=1&t=${t}`);
+      await page.waitForFunction(() => ['K', 'T', 'N'].every((who) => window.card?.stage[who].faceMap.hasPhoto));
+    } else await page.evaluate((time) => window.card.timeline.seek(time), t);
+    await page.waitForTimeout(t > 62 ? 1500 : 800);
     await page.screenshot({ path: `${OUT}${label}-${String(n++).padStart(2, '0')}-${id}.png` });
     const { calls, triangles } = await page.evaluate(() => window.card.stage.renderer.info.render);
     cost.calls = Math.max(cost.calls, calls);
@@ -317,7 +333,7 @@ try {
       await noName();
       await sharing();
       await fallbacks();
-      await faceOverride();
+      await photos();
       await landscape();
       await screenshots('desktop', DESKTOP);
     })(),
