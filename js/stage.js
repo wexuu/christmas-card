@@ -1,14 +1,16 @@
 // Owns the renderer, camera and every actor. A frame is a pure function of time:
 // reset() puts everything back to neutral, then the current beat poses it again.
 import * as THREE from '../vendor/three.module.js';
-import { Bag, clamp, decay, lerp, paint, smooth, textSprite } from './util.js';
+import { clamp, decay, lerp, paint, smooth, textSprite } from './util.js';
 import { buildArena } from './arena.js';
+import { Person } from './people.js';
+import { buildBombardiro, buildTralalero, buildTung } from './creatures.js';
 import {
-  Person, buildBelt, buildBombardiro, buildJets, buildTable, buildTralalero, buildTung,
+  buildBelt, buildDishcloth, buildDishes, buildJets, buildTable, buildTowel,
   pierogGeometry, presentMaterial, sixtySevenGeometry,
 } from './models.js';
 
-const HIT_WORDS = ['PLASK!', 'MLASK!', 'ŁUP!', 'BĘC!', 'IGŁY!'];
+const HIT_WORDS = ['PLASK!', 'ŁUP!', 'CHRUP!'];
 
 /** InstancedMesh refilled every frame: clear(), then push() what should be visible. */
 class Pool {
@@ -62,8 +64,10 @@ export class Stage {
     this.jets = buildJets(5);
     this.belt = buildBelt(name);
     this.table = buildTable(name);
-    this.towels = [0, 1].map(() => new Bag().box(1.15, 0.06, 0.8, '#ffffff').box(1.16, 0.07, 0.1, '#d7263d', [0, 0, 0.25]).mesh());
-    this.extras = [this.tung, this.tralalero, this.croc, ...this.jets, this.belt, this.table, ...this.towels];
+    this.towels = [buildTowel(), buildTowel()];
+    this.cloth = buildDishcloth();
+    this.dishes = buildDishes();
+    this.extras = [this.tung, this.tralalero, this.croc, ...this.jets, this.belt, this.table, ...this.towels, this.cloth, this.dishes];
     scene.add(...this.extras);
 
     this.presents = new Pool(scene, new THREE.BoxGeometry(1, 1, 1), presentMaterial(name), 26)
@@ -103,6 +107,9 @@ export class Stage {
     this.T.at(1.35, 0, -0.8);
     this.N.at(0, -1.9, 0);
     for (const o of this.extras) o.visible = false;
+    this.dishes.scale.setScalar(1);
+    this.dishes.rotation.set(0, 0, 0);
+    this.tung.sign.visible = true;
     for (const s of this.stars) s.visible = false;
     for (const p of this.pools) p.clear();
     this.frontRopes = true;
@@ -115,7 +122,7 @@ export class Stage {
   /** Relaxed boxing stance with a little bounce. */
   guard(person, t, offset = 0) {
     const bob = Math.sin(t * 7 + offset);
-    person.body.position.y = 0.9 + bob * 0.04;
+    person.body.position.y = person.hip + bob * 0.04;
     person.armL.rotation.set(-1.45 + bob * 0.08, 0, -0.2);
     person.armR.rotation.set(-1.45 - bob * 0.08, 0, 0.2);
     person.legL.rotation.x = -0.22;
@@ -157,13 +164,17 @@ export class Stage {
     if (t - at < 0.65) person.face('hit');
     this.shake = Math.max(this.shake, k * 0.22 * power);
     this.punch = Math.max(this.punch, k * 0.16 * power);
-    const star = this.stars[HIT_WORDS.indexOf(word)];
-    if (star && t - at < 0.75) {
-      const s = 2.7 * smooth((t - at) / 0.1);
-      star.visible = true;
-      star.scale.set(s, s / 4, 1);
-      star.position.set(person.root.position.x * 0.4, 3.75 + (t - at) * 0.5, 1.4);
-    }
+    this.word(word, t, at, person.root.position.x * 0.4, person.height + 0.7);
+  }
+
+  /** Comic sound word that pops up at time `at`. */
+  word(text, t, at, x, y) {
+    if (t < at || t - at > 0.75) return;
+    const s = 2.7 * smooth((t - at) / 0.1);
+    const sprite = this.stars[HIT_WORDS.indexOf(text)];
+    sprite.visible = true;
+    sprite.scale.set(s, s / 4, 1);
+    sprite.position.set(x, y + (t - at) * 0.5, 1.4);
   }
 
   /** Falling 3D "67"s. */
@@ -202,7 +213,7 @@ export class Stage {
     camera.fov = this.fov * (1 - this.punch * motion);
     const visible = 2 * Math.tan((this.fov * Math.PI) / 360) * camera.aspect;
     const offset = camera.position.copy(this.pos).sub(this.look);
-    // Wide screens step back a little to leave room for captions above the hats
+    // Wide screens step back a little to leave room for captions above the heads
     const wide = camera.aspect > 1;
     const distance = Math.max(offset.length() * (wide ? 1.28 : 1), this.width / visible);
     offset.setLength(distance).add(this.look);

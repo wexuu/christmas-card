@@ -4,7 +4,8 @@
   "description": "Dev tooling only. The site itself is static and needs no build step.",
   "type": "module",
   "scripts": {
-    "verify": "node tools/verify.mjs"
+    "verify": "node tools/verify.mjs && node tools/sheets.mjs",
+    "og": "node tools/og.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.1",

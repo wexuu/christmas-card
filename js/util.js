@@ -61,13 +61,15 @@ export function fitText(g, text, x, y, maxWidth, size, { fill = '#fff', stroke, 
 export const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
 
 /**
- * Collects coloured primitives and bakes them into a single flat-shaded mesh,
- * so a model made of dozens of boxes still costs one draw call.
+ * Collects coloured primitives and bakes them into a single mesh,
+ * so a model made of dozens of parts still costs one draw call.
  */
 export class Bag {
   constructor() {
     this.pos = [];
+    this.nor = [];
     this.col = [];
+    this.smooth = false; // switch on to keep rounded shading for what is added next
   }
 
   add(geometry, color, [x, y, z] = [0, 0, 0], [rx, ry, rz] = [0, 0, 0], [sx, sy, sz] = [1, 1, 1]) {
@@ -77,8 +79,10 @@ export class Bag {
       new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
       new THREE.Vector3(sx, sy, sz),
     ));
+    if (!this.smooth) flat.computeVertexNormals(); // non-indexed, so this gives flat facets
     const c = new THREE.Color(color);
     const p = flat.attributes.position.array;
+    for (const v of flat.attributes.normal.array) this.nor.push(v);
     for (let i = 0; i < p.length; i += 3) {
       this.pos.push(p[i], p[i + 1], p[i + 2]);
       this.col.push(c.r, c.g, c.b);
@@ -105,8 +109,8 @@ export class Bag {
   geometry() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    geo.computeVertexNormals(); // non-indexed, so this yields flat shading
     return geo;
   }
 

@@ -18,7 +18,7 @@ async function worker() {
   while (next < times.length) {
     const i = next++;
     const page = await browser.newPage({ viewport });
-    page.on('pageerror', (e) => console.log(times[i], 'PAGE ERROR', e.message));
+    page.once('pageerror', (e) => console.log(times[i], 'PAGE ERROR', e.message)); // first one only: it repeats every frame
     page.on('console', (m) => {
       if (m.type() === 'error' && !m.location().url.includes('/faces/')) console.log(times[i], m.text());
     });

@@ -45,7 +45,7 @@ function setupShare() {
     const who = cleanName(input.value);
     try {
       await navigator.share({
-        title: 'Kartka świąteczna',
+        title: 'Kto zmywa po Wigilii?',
         text: who ? `${who}, masz kartkę świąteczną! 🎄` : 'Masz kartkę świąteczną! 🎄',
         url: link(),
       });
@@ -163,7 +163,7 @@ async function setupShow() {
   /** Slow orbit behind the welcome screen. */
   const idle = (time) => {
     stage.reset();
-    stage.arena.setScreen('ZA CHWILĘ!');
+    stage.arena.setScreen('KTO ZMYWA?');
     stage.guard(stage.K, time * 0.5);
     stage.guard(stage.T, time * 0.5, 2);
     const angle = Math.sin(time * 0.12) * 0.5;

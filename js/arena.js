@@ -41,7 +41,7 @@ function buildRing(scene) {
         g.stroke();
         fitText(g, '67', w / 2, h / 2 + 10, 480, 380, { fill: '#c9d5ea' });
         fitText(g, 'GALA WIGILIJNA', w / 2, 900, 780, 100, { fill: '#1f6b3a' });
-        fitText(g, 'KARP · BARSZCZ · 67', w / 2, 120, 780, 70, { fill: '#1f6b3a' });
+        fitText(g, 'KTO ZMYWA?', w / 2, 120, 780, 70, { fill: '#1f6b3a' });
       }),
     }),
   );
@@ -156,7 +156,7 @@ function buildScreen(scene, name) {
       for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3);
       g.fillStyle = '#d7263d';
       g.fillRect(0, 0, w, 84);
-      fitText(g, '● NA ŻYWO · GALA WIGILIJNA', w / 2, 46, w - 80, 54);
+      fitText(g, 'GALA WIGILIJNA', w / 2, 46, w - 80, 54);
       fitText(g, headline, w / 2, 200, w - 80, 170, { fill: '#ffd95a' });
       fitText(g, 'WYNIK  67 : 67', w / 2, 334, w - 120, 84, { fill: '#7dffb0' });
       fitText(g, name ? `SPECJALNIE DLA: ${name}` : 'WSZYSTKIEGO DOBREGO!', w / 2, 446, w - 80, 76, { fill: '#ffffff' });

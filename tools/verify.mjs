@@ -124,7 +124,7 @@ async function noName() {
   const { page, drawn, wishes } = await finaleTexts('');
   await page.screenshot({ path: `${OUT}phone-noname-finale.png` });
   check(wishes.startsWith('Wesołych Świąt! Zdrowia'), 'no name: wishes address nobody', wishes.slice(0, 40));
-  const wanted = ['WSZYSTKIEGO DOBREGO!', 'BARSZCZ', 'DLA', 'CIEBIE', 'MIEJSCE DLA', 'GOŚCIA'];
+  const wanted = ['WSZYSTKIEGO DOBREGO!', 'GOŚĆ', 'DLA', 'CIEBIE', 'MIEJSCE DLA', 'GOŚCIA'];
   const missing = wanted.filter((text) => !drawn.includes(text));
   check(missing.length === 0, 'no name: scene shows the neutral texts', missing.join());
   const bad = [...drawn, wishes, await page.title()].filter((text) => !text.trim() || /grubas|undefined|null|:\s*$|, ?!/i.test(text));
@@ -207,7 +207,7 @@ async function overlays() {
   check(found.beats === '', 'no beat carries chat or subtitle data', found.beats);
   check(found.silent === '', 'every beat has a caption, a banner or a round card', found.silent);
   const texts = new Set();
-  for (let t = 0.5; t < 59.5; t += 1) {
+  for (let t = 0.5; t < 57.5; t += 1) {
     await page.evaluate((time) => {
       window.card.timeline.seek(time);
       return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -219,9 +219,36 @@ async function overlays() {
   await page.context().close();
 }
 
+/** Every text a viewer can read or hear must belong to the one story. */
+async function story() {
+  const { page, drawn } = await finaleTexts('');
+  const texts = await page.evaluate(() => {
+    const { beats } = window.card.timeline;
+    const meta = [...document.querySelectorAll('meta[name=description], meta[property^="og:"]')]
+      .filter((el) => !/url|image$|width|height|type|locale/.test(el.getAttribute('property') ?? ''));
+    return {
+      beats: beats.flatMap((b) => [
+        b.screen,
+        ...(b.captions ?? []).map((c) => c[2]),
+        ...(b.banners ?? []).flatMap((c) => c.slice(3)),
+        ...(b.sounds ?? []).filter((c) => c[1] === 'say').map((c) => c[2]),
+      ]),
+      page: [...document.querySelectorAll('h1, h2, p, button, title')].map((el) => el.textContent).concat(meta.map((el) => el.content)),
+      busy: beats.filter((b) => (b.captions ?? []).length + (b.banners ?? []).length > 1).map((b) => b.id),
+    };
+  });
+  const all = [...drawn, ...texts.beats, ...texts.page];
+  const stray = all.filter((text) => /rodzyn|sernik|cebul|barszcz|igie[łl]|na żywo/i.test(text));
+  check(stray.length === 0, 'story: no leftovers from the old jokes', stray.join(' | '));
+  const numbers = all.filter((text) => (text.match(/\d+/g) ?? []).some((n) => n !== '67'));
+  check(numbers.length === 0, 'story: 67 is the only number', numbers.join(' | '));
+  check(texts.busy.length === 0, 'story: at most one headline per beat', texts.busy.join());
+  await page.context().close();
+}
+
 async function landscape() {
   const page = await open('', { viewport: { width: 844, height: 390 } });
-  for (const [id, t] of [['intro', 4], ['kaczynski', 7], ['karp', 34.4], ['finale', 64]]) {
+  for (const [id, t] of [['intro', 4], ['kaczynski', 7], ['karp', 27], ['finale', 64]]) {
     await page.goto(`${server.url}?dla=Grubas&freeze=1&t=${t}`);
     await page.waitForSelector('body[data-beat]');
     await page.waitForTimeout(900);
@@ -238,7 +265,7 @@ async function landscape() {
 
 async function faceOverride() {
   // Pretend faces/najman.png exists by answering that one request with another picture
-  const page = await open('?t=14&freeze=1', {}, (p) => p.route('**/faces/najman.png', (route) => route.fulfill({
+  const page = await open('?t=13&freeze=1', {}, (p) => p.route('**/faces/najman.png', (route) => route.fulfill({
     path: fileURLToPath(new URL('../og.jpg', import.meta.url)), contentType: 'image/jpeg',
   })));
   await page.waitForSelector('body[data-beat]');
@@ -252,7 +279,11 @@ async function faceOverride() {
 }
 
 async function screenshots(label, viewport) {
-  const moments = { intro: 4, kaczynski: 7, tusk: 10.4, 'six-seven': 18.4, jets: 27.4, karp: 34.4, bombardiro: 40.6, prezenty: 42.6, recznik: 53.6, finale: 64 };
+  const moments = {
+    intro: 4, kaczynski: 6.6, tusk: 9.8, najman: 13, 'runda-pierogi': 15.6, pierogi: 18.15, 'pierogi-stop': 20.5,
+    karp: 25.25, 'karp-stop': 27.6, eskorta: 30.35, bombardiro: 35.8, prezenty: 37.8, oplatek: 42.95, 'oplatek-stop': 45,
+    remis: 49, scierka: 52.6, finale: 64,
+  };
   const page = await open('?dla=Grubas', { viewport });
   await state(page, 'welcome');
   await page.waitForTimeout(500);
@@ -279,6 +310,7 @@ try {
     (async () => {
       await names();
       await overlays();
+      await story();
       await screenshots('phone', PHONE);
     })(),
     (async () => {

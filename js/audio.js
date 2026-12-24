@@ -148,7 +148,10 @@ export class Sound {
     propeller: (t) => {
       for (let i = 0; i < 46; i++) this.#tone('sawtooth', 74, 60, t + i * 0.075, 0.07, 0.2 * Math.sin((i / 46) * Math.PI) + 0.01);
     },
-    sad: (t) => [392, 370, 349, 330].forEach((f, i) => this.#tone('sawtooth', f, i === 3 ? f * 0.9 : f, t + i * 0.2, i === 3 ? 0.6 : 0.19, 0.14)),
+    crack: (t) => {
+      this.#hiss('highpass', 3200, 1800, t, 0.05, 0.8, 0.002);
+      this.#hiss('highpass', 2600, 1500, t + 0.07, 0.06, 0.6, 0.002);
+    },
   };
 
   #say(text) {
